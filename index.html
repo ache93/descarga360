@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Descarga tu vídeo 360</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#0b1020; --card:#151b31; --txt:#f5f7ff; --muted:#9aa3c7; --accent:#7cf0c5; --err:#ff8a80; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background: radial-gradient(1200px 600px at 50% -10%, #23305e 0%, var(--bg) 60%); color: var(--txt);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height:100%; }
+  main { max-width: 440px; margin: 0 auto; padding: 48px 20px 32px; text-align:center; }
+  .logo { font-size: 15px; letter-spacing: .25em; color: var(--muted); text-transform: uppercase; }
+  h1 { font-size: 30px; margin: 10px 0 6px; line-height: 1.15; }
+  p.sub { color: var(--muted); margin: 0 0 28px; font-size: 16px; }
+  .card { background: var(--card); border-radius: 20px; padding: 26px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  .digits { display:flex; gap:10px; justify-content:center; margin-bottom: 20px; }
+  .digits input { width: 62px; height: 76px; font-size: 38px; font-weight: 800; text-align:center; border-radius: 14px;
+    border: 2px solid #2c355c; background:#0e1428; color: var(--txt); outline: none; caret-color: var(--accent); }
+  .digits input:focus { border-color: var(--accent); }
+  button { width:100%; border:0; border-radius: 14px; padding: 18px; font-size: 18px; font-weight: 800;
+    background: var(--accent); color:#06281d; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .msg { min-height: 24px; margin-top: 16px; font-size: 15px; }
+  .msg.err { color: var(--err); }
+  .msg.ok { color: var(--accent); }
+  .help { color: var(--muted); font-size: 13px; margin-top: 26px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">Plataforma 360</div>
+  <h1>Descarga tu vídeo</h1>
+  <p class="sub">Escribe el código de 4 cifras que apareció en la pantalla al terminar tu vídeo.</p>
+  <form class="card" id="f" autocomplete="off">
+    <div class="digits">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Cifra 1">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Cifra 2">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Cifra 3">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Cifra 4">
+    </div>
+    <button id="go" type="submit" disabled>Descargar mi vídeo</button>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+  <p class="help">Por privacidad, cada vídeo se borra automáticamente 1 hora después de descargarlo.<br>
+  En iPhone: al abrirse el vídeo, pulsa el botón de compartir y «Guardar vídeo».</p>
+</main>
+<script>
+  const API = "https://ersprqsihsrxzxyvxelo.supabase.co/functions/v1/descargar";
+  const boxes = [...document.querySelectorAll(".digits input")];
+  const go = document.getElementById("go"), msg = document.getElementById("msg");
+  const code = () => boxes.map(b => b.value).join("");
+  const refresh = () => { go.disabled = !/^\d{4}$/.test(code()); };
+  boxes.forEach((b, i) => {
+    b.addEventListener("input", () => {
+      b.value = b.value.replace(/\D/g, "");
+      if (b.value.length > 1) {               // pegó el código entero
+        const all = b.value.slice(0, 4).split("");
+        all.forEach((d, j) => { if (boxes[i + j]) boxes[i + j].value = d; });
+      }
+      if (b.value && boxes[i + 1]) boxes[i + 1].focus();
+      refresh();
+      if (/^\d{4}$/.test(code())) go.focus();
+    });
+    b.addEventListener("keydown", e => {
+      if (e.key === "Backspace" && !b.value && boxes[i - 1]) { boxes[i - 1].focus(); boxes[i - 1].value = ""; refresh(); }
+    });
+  });
+  // permite enlaces del tipo ...?c=1234
+  const pre = new URLSearchParams(location.search).get("c");
+  if (pre && /^\d{4}$/.test(pre)) { pre.split("").forEach((d, j) => boxes[j].value = d); refresh(); }
+  else boxes[0].focus();
+
+  document.getElementById("f").addEventListener("submit", async e => {
+    e.preventDefault();
+    const c = code();
+    if (!/^\d{4}$/.test(c)) return;
+    go.disabled = true; msg.className = "msg"; msg.textContent = "Buscando tu vídeo…";
+    try {
+      const r = await fetch(`${API}?c=${c}&json=1`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "No se encontró el vídeo.");
+      msg.className = "msg ok"; msg.textContent = "¡Listo! Descargando…";
+      location.href = d.url;
+    } catch (err) {
+      msg.className = "msg err"; msg.textContent = err.message || "No se pudo conectar. Inténtalo de nuevo.";
+      go.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
